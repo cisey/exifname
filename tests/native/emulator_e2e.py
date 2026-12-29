@@ -37,7 +37,8 @@ def getnode(*labels,timeout=25,scroll=False):
             adb('shell','input','swipe',str(width//2),str(height*3//4),str(width//2),str(height//3),'280')
         time.sleep(.6)
     screenshot('e2e-failure.png')
-    (QA/'e2e-failure.xml').write_text(ET.tostring(dump(),encoding='unicode'))
+    failure_ui=dump();(QA/'e2e-failure.xml').write_text(ET.tostring(failure_ui,encoding='unicode'))
+    print('Synthetic test UI labels:',[(n.get('text'),n.get('content-desc'),n.get('enabled')) for n in failure_ui.iter('node') if n.get('text') or n.get('content-desc')])
     raise AssertionError('Not found: '+str(labels))
 
 def center(node):

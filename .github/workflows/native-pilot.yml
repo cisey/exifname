@@ -53,14 +53,22 @@ jobs:
         run: |
           sudo chmod a+rw /dev/kvm
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "system-images;android-35;google_apis;x86_64"
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name exifname-api35 --package "system-images;android-35;google_apis;x86_64"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/exifname-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name exifname-api35 --package "system-images;android-35;google_apis;x86_64" --path "$ANDROID_AVD_HOME/exifname-api35.avd"
+          test -f "$ANDROID_AVD_HOME/exifname-api35.avd/config.ini"
+          if [ ! -f "$ANDROID_AVD_HOME/exifname-api35.ini" ]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/exifname-api35.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/exifname-api35.ini"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | tee native-qa/avds.txt
+          grep -Fx exifname-api35 native-qa/avds.txt
           "$ANDROID_HOME/emulator/emulator" -avd exifname-api35 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot >native-qa/emulator.log 2>&1 &
           timeout 180 adb wait-for-device || { tail -100 native-qa/emulator.log; exit 1; }
           for i in $(seq 1 120); do
             [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ] && break
             sleep 2
           done
-          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" || { tail -100 native-qa/emulator.log; exit 1; }
           adb shell input keyevent 82
           adb install android/app/build/outputs/apk/debug/app-debug.apk
           python -u tests/native/emulator_smoke.py | tee native-qa/emulator-smoke.txt
