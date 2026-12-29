@@ -16,7 +16,7 @@ A very small, offline, ad-free Android photo-privacy utility built for users who
 - Verify synthetic GPS/XMP/IPTC/ICC/comment and embedded thumbnail cases, odd orientations, malformed/trailing and duplicate filename cases. Preserve original bytes. Distinguish known metadata stripping from pixel steganography; no claim of complete anonymisation.
 - Actual build and APK size, installation (minimum supported SDK to be verified), image picker and save test, Android emulator and physical user acceptance before release. Goal <1 MB if feasible, never a promised size.
 
-A first original strict native implementation and local independent synthetic tests are now in the draft. See [native proof](NATIVE_PILOT.md) for scope and outstanding acceptance. Do not merge, publish or label release-ready before all gates pass.
+An original strict native implementation and local/CI independent synthetic tests are now in the draft. API35 actual install, SAF multi-select/name editing/ZIP save, verified compressed/pixel contents, no packaged permissions and 41,030-byte debug build passed in [run 52620887891](https://github.com/cisey/exifname/actions/runs/52620887891). Physical-device, min-SDK/broader camera compatibility and independent review stay open. See [native proof](NATIVE_PILOT.md) for scope and outstanding acceptance. Do not merge, publish or label release-ready before all gates pass.
 
 ## Phase 2 — Product
 - Native batch save/share, templated dates only if explicitly retained by user; warn about identifying data in filename.
