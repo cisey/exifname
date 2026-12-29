@@ -1,0 +1,82 @@
+name: ExifName native pilot
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'tests/native/**'
+      - '.github/workflows/native-pilot.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Core and names, independent fixtures
+        run: |
+          mkdir -p native-qa "${RUNNER_TEMP}/exifclasses"
+          python -m pip install Pillow==13.0.0
+          javac -d "${RUNNER_TEMP}/exifclasses" android/app/src/main/java/io/github/cisey/exifname/{Cleaner,Names}.java tests/native/NamesCheck.java
+          python -u tests/native/test_cleaner.py --classes "${RUNNER_TEMP}/exifclasses" | tee native-qa/fixtures.txt
+          java -cp "${RUNNER_TEMP}/exifclasses" io.github.cisey.exifname.NamesCheck | tee native-qa/names.txt
+      - name: Pinned Gradle distribution and Android SDK
+        run: |
+          curl -fsSL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o "${RUNNER_TEMP}/gradle.zip"
+          echo "d725d707bfabd4dfdc958c624003b3c80accc03f7037b5122c4b1d0ef15cecab  ${RUNNER_TEMP}/gradle.zip" | sha256sum -c -
+          unzip -q "${RUNNER_TEMP}/gradle.zip" -d "${RUNNER_TEMP}"
+          echo "${RUNNER_TEMP}/gradle-8.9/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+      - name: Build Android debug pilot and lint
+        run: |
+          gradle -p android --no-daemon :app:assembleDebug :app:lintDebug
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          sha256sum "$APK" | tee native-qa/apk-sha256.txt
+          stat -c '%s bytes' "$APK" | tee native-qa/apk-size.txt
+          test "$(stat -c %s "$APK")" -lt 1048576
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$APK" | tee native-qa/permissions.txt
+          ! grep -q 'uses-permission:' native-qa/permissions.txt
+      - name: Start Android API 35 test emulator
+        run: |
+          sudo chmod a+rw /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "system-images;android-35;google_apis;x86_64"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name exifname-api35 --package "system-images;android-35;google_apis;x86_64"
+          "$ANDROID_HOME/emulator/emulator" -avd exifname-api35 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot >native-qa/emulator.log 2>&1 &
+          adb wait-for-device
+          for i in $(seq 1 120); do
+            [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ] && break
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          adb shell input keyevent 82
+          adb install android/app/build/outputs/apk/debug/app-debug.apk
+          python -u tests/native/emulator_smoke.py | tee native-qa/emulator-smoke.txt
+      - name: Diagnostic evidence (not a release)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: exifname-native-pilot-evidence
+          path: |
+            native-qa/
+            android/app/build/reports/lint-results-debug.html
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Debug APK for internal review only
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: exifname-native-debug-qa
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+          if-no-files-found: error

@@ -5,3 +5,9 @@ The original user demand comes from [ExifEraser issue #55](https://github.com/To
 The self-contained HTML prototype is original code under this repository's MIT license. There is no copied ExifEraser code. Use tests/browser-pilot.mjs and tests/check_outputs.py before changing the pilot. Synthetic fixtures were created from scratch with Pillow and intentionally contain fabricated GPS, EXIF artist, XMP/comment or PNG text markers. No personal photo data in the repository.
 
 Do not advertise native or lossless functionality until proven. Never overwrite or delete originals by default. Preserve user data, no API key, no paid dependencies, no advertising, tracking or network access. Use separate branches/PRs for substantive native changes; keep evidence, updated STATUS and acceptance gates.
+
+## Native pilot handoff
+- `android/app/src/main/java/io/github/cisey/exifname/Cleaner.java` is a self-contained, original conservative parser (NOT ExifEraser or AndroidX copied code).
+- `Names.java` implements strict ZIP-safe Unicode-aware file names; `MainActivity.java` uses Android SAF to read selected files and create a new ZIP; no source write path. The app remains experimental.
+- `tests/native/` uses independent Pillow-generated/decoded fixture images, direct byte comparisons and named rejection cases. `.github/workflows/native-pilot.yml` verifies a pinned Gradle distribution, builds/lints, checks APK size and permissions and tests Android launch/picker cancellation. UI selection and export need further real emulator/device acceptance.
+- Preserve conservative failure behavior; do not add fallback re-encoding or allow new formats until their metadata and rendering behavior is independently tested. Keep originals untouched and do not falsely imply a privacy certificate.
