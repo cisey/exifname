@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Independent synthetic JPEG/PNG fixture/decoded-raster regression tests."""
-import argparse, hashlib, io, os, struct, subprocess, tempfile, zlib
+import argparse, hashlib, io, os, struct, subprocess, tempfile, zlib, zipfile
 from pathlib import Path
 from PIL import Image, ImageCms, PngImagePlugin
 
@@ -162,4 +162,31 @@ with tempfile.TemporaryDirectory() as temp:
     run('png_interlace',replace_chunk(plain_png,b'IHDR',ihdr[:-1]+b'\x01'),False)
     run('png_huge',replace_chunk(plain_png,b'IHDR',struct.pack('>II',10000,10000)+ihdr[8:]),False)
     run('unknown_gif',b'GIF89a'+b'fake image',False)
+    # Same Batch class invoked by the Android Activity; use actual staged ZIP,
+    # then verify independently with Python zipfile and Pillow.
+    batch_dir=temp/'batch';batch_dir.mkdir()
+    if args.classes:
+        batch_cmd=['java','-cp',args.classes,'io.github.cisey.exifname.BatchCheck']
+    else:
+        # Java 17/21 source-file launcher is single-file, so join the exact four
+        # source classes without package/import duplication. CI uses javac originals.
+        paths=[root/'tests/native/BatchCheck.java',src,src.with_name('Names.java'),src.with_name('Batch.java')]
+        imports=set();bodies=[]
+        for path in paths:
+            lines=path.read_text().splitlines()
+            imports.update(line for line in lines if line.startswith('import '))
+            body='\n'.join(line for line in lines if not line.startswith(('import ','package ')))
+            bodies.append(body.replace('public final class Cleaner','final class Cleaner'))
+        bundle=temp/'BatchCheck.java';bundle.write_text('\n'.join(sorted(imports)+bodies))
+        batch_cmd=['java',str(bundle)]
+    result=subprocess.run(batch_cmd+[str(batch_dir),str(temp/'jpeg_gps_artist_xmp_iptc_comment.source'),
+        str(temp/'png_alpha_text_exif_srgb.source'),str(temp/'jpeg_truncated_entropy.source')],capture_output=True,text=True)
+    assert result.returncode==0,result.stderr
+    archive=Path(result.stdout.strip())
+    with zipfile.ZipFile(archive) as z:
+        assert z.testzip() is None and z.namelist()==['Trip_001.jpg','Özel_002.png']
+        assert z.read('Trip_001.jpg')==(temp/'jpeg_gps_artist_xmp_iptc_comment.clean').read_bytes()
+        assert z.read('Özel_002.png')==(temp/'png_alpha_text_exif_srgb.clean').read_bytes()
+    print('PASS batch ZIP (exact files, CRC, all-or-nothing failure cleanup, changed source rejection)')
+
 print(f'{passed} synthetic cases passed: compressed payload, decoded pixels, metadata removal, rejection, original preservation.')

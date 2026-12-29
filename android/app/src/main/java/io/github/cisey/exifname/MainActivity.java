@@ -14,11 +14,10 @@ import android.widget.*;
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.zip.*;
 
 public final class MainActivity extends Activity {
-    private static final int PICK=100, SAVE=101, MAX_FILES=20;
-    private static final long BATCH_LIMIT=120L*1024*1024;
+    private static final int PICK=100, SAVE=101, MAX_FILES=Batch.MAX_FILES;
+    private static final long BATCH_LIMIT=Batch.MAX_INPUT_BYTES;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final ArrayList<Row> rows=new ArrayList<>();
     private LinearLayout root, list;
@@ -54,7 +53,7 @@ public final class MainActivity extends Activity {
             android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars());
             v.setPadding(bars.left,bars.top,bars.right,bars.bottom); return insets;
         });
-        root=new LinearLayout(this);root.setOrientation(1);root.setPadding(d(16),d(14),d(16),d(20));scroll.addView(root);
+        root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(d(16),d(14),d(16),d(20));scroll.addView(root);
         TextView title=text("ExifName",28,fg);title.setTypeface(null,Typeface.BOLD);root.addView(title);
         root.addView(text("Offline photo privacy • Native pilot",14,muted));
         pick=button("Choose photos",true);add(root,pick,10);
@@ -68,7 +67,7 @@ public final class MainActivity extends Activity {
         add(root,prefix,6);
         sequence=button("Prefix + sequence",false);add(root,sequence,4);sequence.setOnClickListener(v->rename(1));
         random=button("Random names",false);add(root,random,6);random.setOnClickListener(v->rename(2));
-        list=new LinearLayout(this);list.setOrientation(1);add(root,list,12);
+        list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);add(root,list,12);
         status=text("Choose photos to begin.",14,muted);add(root,status,10);
         export=button("Verify and save ZIP",true);add(root,export,8);export.setOnClickListener(v->prepareZip());
         add(root,text("No upload, tracking or image re-encoding. Only verified files are exported. Rotated EXIF, ICC profiles, motion/HDR, interlaced PNG and unsupported or malformed files are refused. Pixel-hidden information is not removed. Use a non-identifying output name.",13,muted),12);
@@ -78,7 +77,7 @@ public final class MainActivity extends Activity {
     private GradientDrawable shape(int fill,int line){
         GradientDrawable gd=new GradientDrawable();gd.setColor(fill);gd.setCornerRadius(d(12));gd.setStroke(d(1),line);return gd;
     }
-    private TextView text(String t,int sp,int c){TextView v=new TextView(this);v.setText(t);v.setTextSize(sp);v.setTextColor(c);v.setBreakStrategy(0);return v;}
+    private TextView text(String t,int sp,int c){TextView v=new TextView(this);v.setText(t);v.setTextSize(sp);v.setTextColor(c);v.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);return v;}
     private Button button(String t,boolean primary){
         Button b=new Button(this);b.setText(t);b.setAllCaps(false);b.setTextSize(16);b.setMinHeight(d(48));
         b.setTextColor(primary?onAccent:fg);b.setBackgroundTintList(ColorStateList.valueOf(primary?accent:surface));return b;
@@ -189,9 +188,9 @@ public final class MainActivity extends Activity {
     private void renderRows(){
         list.removeAllViews();
         for(Row row:rows){
-            LinearLayout card=new LinearLayout(this);card.setOrientation(1);card.setBackground(shape(surface,border));
+            LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setBackground(shape(surface,border));
             card.setPadding(d(10),d(10),d(10),d(10));add(list,card,8);
-            LinearLayout top=new LinearLayout(this);top.setOrientation(0);top.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout top=new LinearLayout(this);top.setOrientation(LinearLayout.HORIZONTAL);top.setGravity(Gravity.CENTER_VERTICAL);
             if(row.thumb!=null){
                 ImageView img=new ImageView(this);img.setImageBitmap(row.thumb);img.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 img.setContentDescription("Preview of selected photo");LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(d(62),d(62));ip.rightMargin=d(8);top.addView(img,ip);
@@ -200,7 +199,7 @@ public final class MainActivity extends Activity {
             source.setMaxLines(2);source.setEllipsize(android.text.TextUtils.TruncateAt.END);
             top.addView(source,new LinearLayout.LayoutParams(0,-2,1));card.addView(top);
             if(!row.error.isEmpty()){add(card,text("Rejected: "+row.error,14,muted),4);continue;}
-            LinearLayout nameLine=new LinearLayout(this);nameLine.setOrientation(0);nameLine.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout nameLine=new LinearLayout(this);nameLine.setOrientation(LinearLayout.HORIZONTAL);nameLine.setGravity(Gravity.CENTER_VERTICAL);
             row.editor=new EditText(this);row.editor.setText(row.name);row.editor.setSingleLine(true);
             row.editor.setTextColor(fg);row.editor.setBackgroundTintList(ColorStateList.valueOf(accent));
             row.editor.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS|android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
@@ -230,26 +229,15 @@ public final class MainActivity extends Activity {
         worker.execute(()->{
             File tmp=null;String failure="";
             try{
-                tmp=File.createTempFile("exifname-", ".zip", getCacheDir());
-                try(ZipOutputStream zip=new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(tmp)))){
-                    long total=0;
-                    for(int i=0;i<selected.size();i++){
-                        Row row=selected.get(i);byte[] source=readUri(row.uri);total+=source.length;
-                        if(total>BATCH_LIMIT)throw new IOException("Batch exceeds 120 MiB");
-                        if(!Arrays.equals(row.sourceDigest,Cleaner.sha().digest(source)))throw new IOException("Source changed; select again.");
-                        Cleaner.Result cleaned=Cleaner.clean(source);
-                        if(!cleaned.extension.equals(extensions.get(i)))throw new IOException("Source format changed; select again.");
-                        Bitmap check=preview(cleaned.bytes,cleaned);check.recycle();
-                        String output=names.get(i)+"."+cleaned.extension;
-                        CRC32 crc=new CRC32();crc.update(cleaned.bytes);
-                        ZipEntry entry=new ZipEntry(output);entry.setMethod(ZipEntry.STORED);
-                        entry.setSize(cleaned.bytes.length);entry.setCompressedSize(cleaned.bytes.length);entry.setCrc(crc.getValue());
-                        // Fixed neutral time instead of copying source timestamps.
-                        Calendar neutral=Calendar.getInstance();neutral.clear();neutral.set(2000,Calendar.JANUARY,1,0,0,0);
-                        entry.setTime(neutral.getTimeInMillis());
-                        zip.putNextEntry(entry);zip.write(cleaned.bytes);zip.closeEntry();
-                    }
+                ArrayList<Batch.Item> items=new ArrayList<>();
+                for(int i=0;i<selected.size();i++){
+                    Row row=selected.get(i);Uri uri=row.uri;
+                    items.add(new Batch.Item(()->getContentResolver().openInputStream(uri),
+                        names.get(i),extensions.get(i),row.sourceDigest));
                 }
+                tmp=Batch.stage(getCacheDir(),items,cleaned->{
+                    Bitmap check=preview(cleaned.bytes,cleaned);check.recycle();
+                });
             }catch(IOException|RuntimeException e){failure="Nothing exported: "+reason(e);}
             File file=tmp;String err=failure;
             runOnUiThread(()->{
