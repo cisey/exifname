@@ -29,7 +29,8 @@ def getnode(*labels,timeout=25,scroll=False):
     while time.monotonic()<deadline:
         tree=dump()
         for node in tree.iter('node'):
-            if wanted.intersection({node.get('text','').casefold(),node.get('content-desc','').casefold()}):
+            text=node.get('text','').casefold();desc=node.get('content-desc','').casefold()
+            if wanted.intersection({text,desc}) or any(desc.startswith(label+', ') for label in wanted):
                 return node
         if scroll:
             # Scroll within the actual app; no hardcoded tap coordinates on controls.
