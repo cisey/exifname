@@ -1,0 +1,10 @@
+node_modules/
+test-results/
+__pycache__/
+*.apk
+*.jks
+*.keystore
+local.properties
+.gradle/
+build/
+tests/fixtures/
