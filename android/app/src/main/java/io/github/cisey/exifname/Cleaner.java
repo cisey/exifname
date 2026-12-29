@@ -11,6 +11,7 @@ public final class Cleaner {
     private Cleaner() {}
     public static final int MAX_BYTES = 20 * 1024 * 1024;
     public static final long MAX_PIXELS = 16_000_000L;
+    public static final int MAX_SIDE=16_384;
     static final byte[] PNG = {(byte)137,80,78,71,13,10,26,10};
     static final byte[] EXIF = {'E','x','i','f',0,0};
     public static class Unsafe extends IOException {
@@ -40,7 +41,7 @@ public final class Cleaner {
         catch(NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
     }
     static void size(long w,long h) throws Unsafe {
-        require(w>0 && h>0 && w<=MAX_PIXELS && h<=MAX_PIXELS && w*h<=MAX_PIXELS,"Image dimensions exceed pilot limit");
+        require(w>0 && h>0 && w<=MAX_SIDE && h<=MAX_SIDE && w*h<=MAX_PIXELS,"Image dimensions exceed pilot limit");
     }
     public static byte[] read(InputStream input) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -83,6 +84,23 @@ public final class Cleaner {
     }
     static int t16(byte[] b,int p,boolean le) {return le ? u(b,p)|(u(b,p+1)<<8):be16(b,p);}
     static long t32(byte[] b,int p,boolean le) {return le ? (long)t16(b,p,true)|((long)t16(b,p+2,true)<<16):be32(b,p);}
+    static void checkPhotoshop(byte[] b,int p,int end) throws Unsafe {
+        require(starts(b,p,end,"Photoshop 3.0\0"),"Unknown APP13");
+        p+=14;
+        while(p<end){
+            require(end-p>=12 && starts(b,p,end,"8BIM"),"Malformed Photoshop resource");
+            int id=be16(b,p+4);p+=6;
+            int nameLen=u(b,p),nameField=(nameLen+2)&~1;
+            require(p+nameField+4<=end,"Malformed Photoshop resource name");p+=nameField;
+            long size=be32(b,p);p+=4;
+            require(size<=end-p && p+size+(size&1)<=end,"Malformed Photoshop resource size");
+            // Only known removable metadata/preview resources. Do not silently
+            // discard ICC, profile/unknown resources, or XMP orientation.
+            require(id==0x0404 || id==0x0409 || id==0x040a || id==0x040b || id==0x040c || id==0x0425,
+                "Unknown Photoshop resource or colour profile");
+            p+=(int)(size+(size&1));
+        }
+    }
     static final class Huff {
         final int[] min=new int[17],max=new int[17],base=new int[17];
         final int[] values;
@@ -189,11 +207,11 @@ public final class Cleaner {
                 }
                 keep=false;structural=false;
             } else if(marker==0xed) {
-                require(starts(b,q,end,"Photoshop 3.0\0"),"Unknown APP13"); keep=false;structural=false;
+                checkPhotoshop(b,q,end); keep=false;structural=false;
             } else if(marker==0xfe) {
                 keep=false;structural=false;
             } else if(marker==0xee){
-                require(!adobe && end-q==12 && starts(b,q,end,"Adobe") && u(b,q+11)<=1,
+                require(!adobe && end-q==12 && starts(b,q,end,"Adobe") && be16(b,q+5)==100 && be16(b,q+7)==0 && be16(b,q+9)==0 && u(b,q+11)<=1,
                     "Unsupported Adobe colour transform");
                 adobe=true;structural=false;
             } else if(marker>=0xe0 && marker<=0xef){
@@ -301,12 +319,14 @@ public final class Cleaner {
                 case "IEND":
                     require(data && len==0 && end+4==b.length,"Missing PNG data or trailing bytes");
                     int channels=colour==2?3:colour==4?2:colour==6?4:1;
-                    checkDeflate(compressed.toByteArray(),w,h,channels,depth);
+                    checkDeflate(compressed.toByteArray(),w,h,channels,depth,colour==3?palette:0);
                     out.write(b,p,12);raster.update(b,p,12);
                     return new Result(out.toByteArray(),"png",w,h,raster.digest());
                 case "tRNS":
                     require(!data && ((colour==3 && palette>0 && len>0 && len<=palette) ||
-                        (colour==0 && len==2) || (colour==2 && len==6)),"Invalid PNG transparency");break;
+                        (colour==0 && len==2) || (colour==2 && len==6)),"Invalid PNG transparency");
+                    if(colour!=3)for(int i=0;i<len;i+=2)require(be16(b,q+i)<(1<<depth),"PNG transparency sample out of range");
+                    break;
                 case "gAMA":
                     require(!data && palette==0 && len==4 && be32(b,q)>0,"Malformed PNG gamma");break;
                 case "cHRM":
@@ -324,6 +344,7 @@ public final class Cleaner {
                     require(!data && ((colour==3 && len==1 && palette>u(b,q)) ||
                         ((colour==0 || colour==4) && len==2) ||
                         ((colour==2 || colour==6) && len==6)), "Malformed PNG background");
+                    if(colour!=3)for(int i=0;i<len;i+=2)require(be16(b,q+i)<(1<<depth),"PNG background sample out of range");
                     break;
                 case "eXIf":
                     exifOrientation(b,q,end);keep=false;break;
@@ -337,17 +358,41 @@ public final class Cleaner {
         }
         throw new Unsafe("PNG missing IEND");
     }
-    static void checkDeflate(byte[] data,int w,int h,int channels,int depth) throws IOException {
+    static int paeth(int left,int up,int diagonal){
+        int predicted=left+up-diagonal, dl=Math.abs(predicted-left), du=Math.abs(predicted-up), dd=Math.abs(predicted-diagonal);
+        return dl<=du&&dl<=dd?left:du<=dd?up:diagonal;
+    }
+    static void checkDeflate(byte[] data,int w,int h,int channels,int depth,int palette) throws IOException {
         int rowBytes=(int)(((long)w*channels*depth+7)/8)+1;
         long target=(long)rowBytes*h,n=0;
         Inflater inf=new Inflater();inf.setInput(data);
         try{
             byte[] buf=new byte[8192];
+            byte[] prev=palette>0?new byte[rowBytes-1]:null,current=palette>0?new byte[rowBytes-1]:null;
+            int filter=0;
             while(!inf.finished()){
                 int count=inf.inflate(buf);
                 require(count>0 || inf.finished(),"Broken PNG compression");
                 require(n+count<=target,"PNG expands beyond declared dimensions");
-                for(int i=0;i<count;i++) if((n+i)%rowBytes==0) require(u(buf,i)<=4,"Invalid PNG filter");
+                for(int i=0;i<count;i++){
+                    int position=(int)((n+i)%rowBytes);
+                    if(position==0){filter=u(buf,i);require(filter<=4,"Invalid PNG filter");}
+                    else if(palette>0){
+                        int k=position-1;
+                        int left=k==0?0:u(current,k-1), up=u(prev,k), diag=k==0?0:u(prev,k-1);
+                        int predictor=filter==0?0:filter==1?left:filter==2?up:filter==3?(left+up)/2:paeth(left,up,diag);
+                        current[k]=(byte)(u(buf,i)+predictor);
+                        if(position==rowBytes-1){
+                            int mask=(1<<depth)-1;
+                            for(int x=0;x<w;x++){
+                                int bit=x*depth;
+                                int index=(u(current,bit/8)>>(8-depth-(bit%8)))&mask;
+                                require(index<palette,"PNG palette index out of range");
+                            }
+                            byte[] swap=prev;prev=current;current=swap;
+                        }
+                    }
+                }
                 n+=count;
             }
             require(n==target && inf.getRemaining()==0,"PNG data size or trailing compressed bytes mismatch");

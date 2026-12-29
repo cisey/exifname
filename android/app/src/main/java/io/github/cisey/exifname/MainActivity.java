@@ -168,14 +168,17 @@ public final class MainActivity extends Activity {
                 String msg;
                 // ACTION_CREATE_DOCUMENT returns a newly created document, not a selected source.
                 boolean success=false;
-                try(InputStream in=new FileInputStream(snapshot);
-                    OutputStream out=getContentResolver().openOutputStream(output,"w")){
-                    if(out==null)throw new IOException("Cannot write output");
-                    byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
+                try{
+                    try(InputStream in=new FileInputStream(snapshot);
+                        OutputStream out=getContentResolver().openOutputStream(output,"w")){
+                        if(out==null)throw new IOException("Cannot write output");
+                        byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
+                    }
+                    Batch.verifyCopy(snapshot,getContentResolver().openInputStream(output));
                     success=true;
                 }catch(IOException|RuntimeException e){success=false;}
                 if(success)msg="Verified ZIP saved. Originals unchanged.";
-                else msg="Could not finish saving the ZIP. The destination may contain an incomplete file; discard it manually.";
+                else msg="Could not write and verify the destination ZIP. It may be incomplete; discard it manually.";
                 snapshot.delete();
                 String finalMsg=msg;
                 runOnUiThread(()->{if(!isDestroyed()){busy=false;setStatus(finalMsg);updateButtons();}});

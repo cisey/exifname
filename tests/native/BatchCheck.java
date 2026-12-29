@@ -28,6 +28,12 @@ final class BatchCheck {
         require(Arrays.equals(j,Cleaner.sha().digest(Files.readAllBytes(jpg))));
         require(Arrays.equals(p,Cleaner.sha().digest(Files.readAllBytes(png))));
         File zip=Batch.stage(dir,good,x->{});
+        byte[] zipped=Files.readAllBytes(zip.toPath());
+        Batch.verifyCopy(zip,new ByteArrayInputStream(zipped));
+        for(byte[] corrupt:List.of(Arrays.copyOf(zipped,zipped.length-1),new byte[zipped.length],Arrays.copyOf(zipped,zipped.length+1))){
+            try{Batch.verifyCopy(zip,new ByteArrayInputStream(corrupt));throw new AssertionError("Bad destination passed");}
+            catch(IOException expected){}
+        }
         System.out.println(zip.getAbsolutePath());
     }
 }

@@ -132,6 +132,8 @@ with tempfile.TemporaryDirectory() as temp:
 
     run('jpeg_gps_artist_xmp_iptc_comment',meta,True,'jpeg')
     run('jfif_thumbnail',thumbnail,True,'jpeg')
+    run('jpeg_unknown_photoshop_profile',insert_jpeg(plain,app(0xed,
+        b'Photoshop 3.0\0' + b'8BIM' + struct.pack('>H',0x040f)+b'\0\0'+struct.pack('>I',4)+b'ICCP')),False)
     run('jpeg_grayscale',encode(rgb.convert('L'),'JPEG'),True,'jpeg')
     run('jpeg_444',encode(rgb,'JPEG',subsampling=0),True,'jpeg')
     run('jpeg_restart',encode(rgb.resize((140,100)),'JPEG',restart_marker_blocks=3),True,'jpeg')
@@ -148,6 +150,9 @@ with tempfile.TemporaryDirectory() as temp:
     run('jpeg_duplicate_exif',insert_jpeg(plain,app(0xe1,tiff),app(0xe1,tiff)),False)
     run('png_alpha_text_exif_srgb',png,True,'png')
     run('png_palette_trns',palette_png,True,'png')
+    bad_palette=b'\x89PNG\r\n\x1a\n'+pngchunk(b'IHDR',struct.pack('>IIBBBBB',1,1,8,3,0,0,0)) + \
+        pngchunk(b'PLTE',b'\0\0\0')+pngchunk(b'IDAT',zlib.compress(b'\0\x01'))+pngchunk(b'IEND',b'')
+    run('png_palette_index_oob',bad_palette,False)
     run('png_gray16',gray16_png,True,'png')
     run('png_orientation6',append_before_iend(plain_png,b'eXIf',exif_bytes(6)[6:]),False)
     run('png_icc',encode(rgba,'PNG',icc_profile=icc),False)

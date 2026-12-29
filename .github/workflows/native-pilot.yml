@@ -37,8 +37,10 @@ jobs:
           echo "d725d707bfabd4dfdc958c624003b3c80accc03f7037b5122c4b1d0ef15cecab  ${RUNNER_TEMP}/gradle.zip" | sha256sum -c -
           unzip -q "${RUNNER_TEMP}/gradle.zip" -d "${RUNNER_TEMP}"
           echo "${RUNNER_TEMP}/gradle-8.9/bin" >> "$GITHUB_PATH"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Build Android debug pilot and lint
+        id: build
         run: |
           gradle -p android --no-daemon :app:assembleDebug :app:lintDebug || { cat android/app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt || true; exit 1; }
           APK=android/app/build/outputs/apk/debug/app-debug.apk
@@ -53,7 +55,7 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "system-images;android-35;google_apis;x86_64"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name exifname-api35 --package "system-images;android-35;google_apis;x86_64"
           "$ANDROID_HOME/emulator/emulator" -avd exifname-api35 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot >native-qa/emulator.log 2>&1 &
-          adb wait-for-device
+          timeout 180 adb wait-for-device || { tail -100 native-qa/emulator.log; exit 1; }
           for i in $(seq 1 120); do
             [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ] && break
             sleep 2
@@ -73,8 +75,8 @@ jobs:
             android/app/build/reports/lint-results-debug.html
           retention-days: 7
           if-no-files-found: warn
-      - name: Debug APK for internal review only
-        if: success()
+      - name: Debug APK build for internal review only (emulator result separate)
+        if: always() && steps.build.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: exifname-native-debug-qa

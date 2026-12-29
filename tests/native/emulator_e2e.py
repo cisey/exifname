@@ -71,7 +71,12 @@ tap(getnode(png.name))
 tap(getnode('Open','Select','Select files','Done'))
 getnode('Choose photos')
 # Fill prefix and apply sequence; names are rendered as editable fields.
-tap(getnode('Custom prefix (e.g. trip)'))
+for _ in range(30):
+    prefix=getnode('Custom prefix (e.g. trip)')
+    if prefix.get('enabled')=='true':break
+    time.sleep(1)
+else:raise AssertionError('Selection did not finish')
+tap(prefix)
 adb('shell','input','text','Trip')
 adb('shell','input','keyevent','4') # hide keyboard
 tap(getnode('Prefix + sequence'))
@@ -85,11 +90,9 @@ getnode('Manual')
 screenshot('android-selected-names.png')
 tap(getnode('Verify and save ZIP',scroll=True))
 wait_documents()
-# ACTION_CREATE_DOCUMENT starts in the last-used folder; explicitly choose Downloads if needed.
-try:
-    getnode('ExifName-clean.zip',timeout=12)
-except AssertionError:
-    pass # a save-name field may merge text and accessibility label; save control is the gate
+# Explicitly choose Downloads, regardless of the provider's default folder.
+tap(getnode('Show roots','Open navigation drawer','Open navigation menu'))
+tap(getnode('Downloads','Download'))
 tap(getnode('Save','Create'))
 getnode('Verified ZIP saved. Originals unchanged.',scroll=True)
 archive=QA/'ExifName-clean.zip'

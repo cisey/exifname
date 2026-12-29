@@ -24,6 +24,29 @@ final class Batch {
         final long crc,size;
         Proof(byte[] hash,long crc,long size){this.hash=hash;this.crc=crc;this.size=size;}
     }
+    static void verifyCopy(File expected,InputStream actual) throws IOException {
+        if(actual==null)throw new IOException("Cannot reopen destination for verification");
+        try(InputStream ref=new BufferedInputStream(new FileInputStream(expected));
+            InputStream result=new BufferedInputStream(actual)){
+            byte[] a=new byte[8192],b=new byte[8192];int na;
+            while((na=readBlock(ref,a))>0){
+                int nb=readBlock(result,b);
+                if(nb!=na)throw new IOException("Destination ZIP length mismatch");
+                for(int i=0;i<na;i++)if(a[i]!=b[i])throw new IOException("Destination ZIP bytes mismatch");
+            }
+            if(result.read()!=-1)throw new IOException("Destination has trailing bytes");
+        }
+    }
+    private static int readBlock(InputStream in,byte[] buffer) throws IOException {
+        int total=0;
+        while(total<buffer.length){
+            int n=in.read(buffer,total,buffer.length-total);
+            if(n<0)break;
+            if(n==0)throw new IOException("Cannot read destination ZIP");
+            total+=n;
+        }
+        return total;
+    }
     static File stage(File cache,List<Item> items, Checker checker) throws IOException {
         if(items.size()>MAX_FILES)throw new IOException("Too many files");
         ArrayList<String> names=new ArrayList<>(), extensions=new ArrayList<>();
