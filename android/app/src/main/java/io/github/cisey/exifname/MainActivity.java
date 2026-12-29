@@ -77,7 +77,7 @@ public final class MainActivity extends Activity {
     private GradientDrawable shape(int fill,int line){
         GradientDrawable gd=new GradientDrawable();gd.setColor(fill);gd.setCornerRadius(d(12));gd.setStroke(d(1),line);return gd;
     }
-    private TextView text(String t,int sp,int c){TextView v=new TextView(this);v.setText(t);v.setTextSize(sp);v.setTextColor(c);v.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);return v;}
+    private TextView text(String t,int sp,int c){TextView v=new TextView(this);v.setText(t);v.setTextSize(sp);v.setTextColor(c);return v;}
     private Button button(String t,boolean primary){
         Button b=new Button(this);b.setText(t);b.setAllCaps(false);b.setTextSize(16);b.setMinHeight(d(48));
         b.setTextColor(primary?onAccent:fg);b.setBackgroundTintList(ColorStateList.valueOf(primary?accent:surface));return b;

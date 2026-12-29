@@ -31,7 +31,7 @@ python tests/native/test_cleaner.py --classes /tmp/exifclasses
 java -cp /tmp/exifclasses io.github.cisey.exifname.NamesCheck
 ```
 
-Native build: AGP 8.7.3, Gradle 8.9 (pinned and checked), JDK17, SDK35, min SDK24. Build with `gradle -p android :app:assembleDebug :app:lintDebug`. The draft CI prints exact APK size and hash, checks packaged permissions and executes actual API35 launch and SAF picker cancellation. No production signing/release. APK availability requires successful build + CI; real user acceptance remains separate.
+Native build: AGP 8.7.3, Gradle 8.9 (pinned and checked), JDK17, SDK35, min SDK24. Build with `gradle -p android :app:assembleDebug :app:lintDebug`. The draft CI prints exact APK size and hash, checks packaged permissions and executes actual API35 launch and SAF picker cancellation, and a synthetic multi-photo selection/edit/save workflow. No production signing/release. APK availability requires successful build + CI; real user acceptance remains separate.
 
 ## Test evidence requirements
 
