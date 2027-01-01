@@ -24,7 +24,7 @@
 
 ### Geliştirme
 
-[Yol haritası ve kabul koşulları](docs/ROADMAP.md) · [Son doğrulama](STATUS.md) · [Devir](DEVIR.md) · [Üçüncü taraf notları](THIRD_PARTY.md). Tasarım [cisey tasarım standardına](https://github.com/cisey/cisey/blob/main/DESIGN_SYSTEM.md) uygun.
+[Yol haritası ve kabul koşulları](docs/ROADMAP.md) · [Son doğrulama](STATUS.md) · [Devir](DEVIR.md) · [Üçüncü taraf notları](THIRD_PARTY.md). Tasarım cisey tasarım standardına uygun.
 
 Tüm test fotoğrafları yapaydır. Depo kökünde çalıştır:
 
@@ -63,7 +63,7 @@ Download [web/index.html](web/index.html) and open it in a modern browser. Choos
 
 ### Development
 
-[Roadmap and acceptance gates](docs/ROADMAP.md) · [Latest verification](STATUS.md) · [Handoff](DEVIR.md) · [Third-party notes](THIRD_PARTY.md). Design follows the [cisey design standard](https://github.com/cisey/cisey/blob/main/DESIGN_SYSTEM.md).
+[Roadmap and acceptance gates](docs/ROADMAP.md) · [Latest verification](STATUS.md) · [Handoff](DEVIR.md) · [Third-party notes](THIRD_PARTY.md). Design follows the cisey design standard.
 
 All photo fixtures are synthetic. Run from the repository root:
 
